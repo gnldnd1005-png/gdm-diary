@@ -18,6 +18,12 @@
   <div id="viewer" hidden></div>
   <div id="tip" hidden></div>
   <div id="toast" hidden></div>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistration('./').then(r => { if (r) r.update(); });
+      navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
+    }
+  </script>
   <script type="module" src="app.js?v=9"></script>
 </body>
 </html>
