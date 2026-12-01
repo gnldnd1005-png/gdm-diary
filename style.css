@@ -267,6 +267,7 @@ button:disabled { opacity: .6; }
 .nut-item-carbs:focus, .nut-item-kcal:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .nut-item-del { border: 0; background: none; color: var(--muted); font-size: 20px; padding: 0; width: 30px; height: 40px; line-height: 1; }
 .nut-add-btn { border: 1px dashed var(--line); background: transparent; border-radius: 10px; padding: 10px; color: var(--text-2); width: 100%; font-size: 14px; }
+.nut-add-row { border: 1px dashed var(--line); background: transparent; border-radius: 10px; padding: 10px; color: var(--text-2); width: 100%; font-size: 14px; margin-top: 6px; }
 .nut-total-bar { display: flex; justify-content: space-between; align-items: center; padding: 2px 0; }
 .nut-total { font-weight: 700; font-size: 14px; }
 .nut-scan-btn-sm { font-size: 13px; padding: 7px 12px; white-space: nowrap; }

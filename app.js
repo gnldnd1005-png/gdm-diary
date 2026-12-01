@@ -997,7 +997,8 @@ function renderNutItems() {
       <input type="number" inputmode="decimal" class="nut-item-carbs" data-idx="${i}" placeholder="탄" min="0" max="500" step="0.5" value="${item.carbs ?? ''}">
       <input type="number" inputmode="numeric" class="nut-item-kcal" data-idx="${i}" placeholder="kcal" min="0" max="3000" value="${item.kcal ?? ''}">
       <button type="button" class="nut-item-del" data-action="nut-remove-item" data-idx="${i}" ${items.length <= 1 ? 'style="visibility:hidden"' : ''}>×</button>
-    </div>`).join('');
+    </div>`).join('')
+  + `<button type="button" class="nut-add-row" data-action="nut-add-item">+ 음식 추가</button>`;
   updateNutTotal();
 }
 
@@ -1047,7 +1048,6 @@ function openNutSheet(day, slot) {
       <div class="nut-items-wrap">
         <div class="nut-items-labels"><span class="grow">음식</span><span class="nut-col-carbs">탄(g)</span><span class="nut-col-kcal">kcal</span><span class="nut-col-del"></span></div>
         <div id="nut-items-list"></div>
-        <button type="button" class="nut-add-btn" data-action="nut-add-item">+ 음식 추가</button>
         <div class="nut-total-bar">
           <span id="nut-total" class="nut-total">합계: –</span>
           <label class="btn nut-scan-btn-sm" id="nut-scan-btn">📷 스캔<input type="file" accept="image/*" id="nut-label-file" hidden></label>
