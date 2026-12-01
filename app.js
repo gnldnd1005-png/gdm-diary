@@ -78,28 +78,24 @@ function toast(msg) {
   toast.t = setTimeout(() => { $toast.hidden = true; }, 2600);
 }
 
-/* ---------- 영양 데이터 (localStorage) ---------- */
+/* ---------- 영양 데이터 (Supabase) ---------- */
 function loadNutrition() {
-  try {
-    const raw = localStorage.getItem(NUT_STORE);
-    state.nutrition = raw ? JSON.parse(raw) : {};
-  } catch { state.nutrition = {}; }
+  state.nutrition = state.settings.nutritionData || {};
 }
 function saveNutrition() {
-  try { localStorage.setItem(NUT_STORE, JSON.stringify(state.nutrition)); } catch {}
+  state.settings.nutritionData = state.nutrition;
+  sb.from('settings').update({ data: state.settings }).eq('id', 1);
 }
 
-/* ---------- 음식 사전 (localStorage) ---------- */
+/* ---------- 음식 사전 (Supabase) ---------- */
 function loadFoodDict() {
-  try {
-    const raw = localStorage.getItem(FOOD_DICT_STORE);
-    const saved = raw ? JSON.parse(raw) : [];
-    const names = new Set(saved.map((f) => f.name));
-    state.foodDict = [...saved, ...FOOD_DICT_DEFAULTS.filter((f) => !names.has(f.name))];
-  } catch { state.foodDict = [...FOOD_DICT_DEFAULTS]; }
+  const saved = state.settings.foodDict || [];
+  const names = new Set(saved.map((f) => f.name));
+  state.foodDict = [...saved, ...FOOD_DICT_DEFAULTS.filter((f) => !names.has(f.name))];
 }
 function saveFoodDict() {
-  try { localStorage.setItem(FOOD_DICT_STORE, JSON.stringify(state.foodDict)); } catch {}
+  state.settings.foodDict = state.foodDict;
+  sb.from('settings').update({ data: state.settings }).eq('id', 1);
 }
 function learnFood(name, carbs, kcal) {
   if (!name || (carbs == null && kcal == null)) return;
@@ -248,17 +244,18 @@ function thumb(path) {
 async function loadSettings() {
   const { data } = await sb.from('settings').select('data').eq('id', 1).maybeSingle();
   state.settings = { ...DEFAULTS, ...(data?.data || {}) };
-  // localStorage에 키가 있으면 Supabase로 마이그레이션
+  // localStorage → Supabase 마이그레이션
+  let migrated = false;
   if (!state.settings.anthropicKey) {
-    try {
-      const lsKey = localStorage.getItem(ANT_KEY_STORE);
-      if (lsKey) {
-        state.settings.anthropicKey = lsKey;
-        await sb.from('settings').update({ data: state.settings }).eq('id', 1);
-        localStorage.removeItem(ANT_KEY_STORE);
-      }
-    } catch {}
+    try { const k = localStorage.getItem(ANT_KEY_STORE); if (k) { state.settings.anthropicKey = k; localStorage.removeItem(ANT_KEY_STORE); migrated = true; } } catch {}
   }
+  if (!state.settings.nutritionData) {
+    try { const r = localStorage.getItem(NUT_STORE); if (r) { state.settings.nutritionData = JSON.parse(r); localStorage.removeItem(NUT_STORE); migrated = true; } } catch {}
+  }
+  if (!state.settings.foodDict) {
+    try { const r = localStorage.getItem(FOOD_DICT_STORE); if (r) { state.settings.foodDict = JSON.parse(r); localStorage.removeItem(FOOD_DICT_STORE); migrated = true; } } catch {}
+  }
+  if (migrated) await sb.from('settings').update({ data: state.settings }).eq('id', 1);
 }
 
 async function loadDay() {
@@ -1404,7 +1401,7 @@ async function onSignedIn(user) {
     // 다른 사람이 기록하면 바로 반영
     realtime = sb.channel('entries')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'entries' }, () => { if (!state.edit) refresh(); })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, async () => { await loadSettings(); if (!state.edit) render(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, async () => { await loadSettings(); loadNutrition(); loadFoodDict(); if (!state.edit) render(); })
       .subscribe();
   }
 }
