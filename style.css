@@ -263,6 +263,8 @@ button:disabled { opacity: .6; }
 .nut-col-carbs { width: 58px; }
 .nut-col-kcal { width: 65px; }
 .nut-col-del { width: 30px; }
+.nut-item-carbs { width: 58px; flex-shrink: 0; }
+.nut-item-kcal { width: 65px; flex-shrink: 0; }
 .nut-item-carbs, .nut-item-kcal { border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 9px 6px; font-size: 14px; color: var(--text); min-height: 40px; text-align: center; }
 .nut-item-carbs:focus, .nut-item-kcal:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .nut-item-del { border: 0; background: none; color: var(--muted); font-size: 20px; padding: 0; width: 30px; height: 40px; line-height: 1; }

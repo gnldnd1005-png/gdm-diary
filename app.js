@@ -118,7 +118,7 @@ function foodSuggestions(query) {
   return state.foodDict.filter((f) => f.name.toLowerCase().includes(q)).slice(0, 6);
 }
 function getAnthropicKey() {
-  try { return localStorage.getItem(ANT_KEY_STORE) || ''; } catch { return ''; }
+  return state.settings.anthropicKey || '';
 }
 
 /* ---------- 영양성분표 AI 스캔 ---------- */
@@ -248,6 +248,17 @@ function thumb(path) {
 async function loadSettings() {
   const { data } = await sb.from('settings').select('data').eq('id', 1).maybeSingle();
   state.settings = { ...DEFAULTS, ...(data?.data || {}) };
+  // localStorage에 키가 있으면 Supabase로 마이그레이션
+  if (!state.settings.anthropicKey) {
+    try {
+      const lsKey = localStorage.getItem(ANT_KEY_STORE);
+      if (lsKey) {
+        state.settings.anthropicKey = lsKey;
+        await sb.from('settings').update({ data: state.settings }).eq('id', 1);
+        localStorage.removeItem(ANT_KEY_STORE);
+      }
+    } catch {}
+  }
 }
 
 async function loadDay() {
@@ -724,7 +735,7 @@ function settingsView() {
           <button data-action="save-anthropic-key">저장</button>
           ${getAnthropicKey() ? '<button data-action="delete-anthropic-key">삭제</button>' : ''}
         </div>
-        <p class="hint"><b>console.anthropic.com</b>에서 API 키 발급 후 붙여넣기 해주세요. 이 기기의 localStorage에만 저장되며 외부로 전송되지 않아요.</p>
+        <p class="hint"><b>console.anthropic.com</b>에서 API 키 발급 후 붙여넣기 해주세요. 한 기기에서 저장하면 모든 기기에 자동으로 적용됩니다.</p>
       </div>
     </section>`;
 }
@@ -1189,12 +1200,16 @@ document.addEventListener('click', async (ev) => {
       const inp = document.getElementById('anthropic-key-input');
       const key = inp?.value.trim() || '';
       if (!key) return toast('API 키를 입력해 주세요');
-      try { localStorage.setItem(ANT_KEY_STORE, key); } catch {}
-      toast('API 키를 저장했어요');
+      state.settings.anthropicKey = key;
+      await sb.from('settings').update({ data: state.settings }).eq('id', 1);
+      try { localStorage.removeItem(ANT_KEY_STORE); } catch {}
+      toast('API 키를 저장했어요 (모든 기기에 적용)');
       render();
       return;
     }
     case 'delete-anthropic-key': {
+      delete state.settings.anthropicKey;
+      await sb.from('settings').update({ data: state.settings }).eq('id', 1);
       try { localStorage.removeItem(ANT_KEY_STORE); } catch {}
       toast('API 키를 삭제했어요');
       render();
