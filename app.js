@@ -945,10 +945,11 @@ function nutritionView() {
     const isToday = d === todayStr();
     const mealRows = NUT_SLOTS.map((s) => {
       const m = dayData[s];
+      const foodDisplay = nutFoodDisplay(m);
       return `<div class="nut-row" data-action="nut-edit" data-day="${d}" data-slot="${s}">
         <span class="nut-slot">${NUT_SLOT_NAME[s]}</span>
         <div class="grow">
-          ${m?.food ? `<div class="food">${esc(m.food)}</div>` : '<div class="muted" style="font-size:13px">탭해서 기록</div>'}
+          ${foodDisplay ? `<div class="food">${esc(foodDisplay)}</div>` : '<div class="muted" style="font-size:13px">탭해서 기록</div>'}
           ${(m?.carbs != null || m?.kcal != null) ? `<div class="nut-nums"><span class="nut-tag carb">탄 ${m.carbs ?? 0}g</span><span class="nut-tag kcal">${m.kcal ?? 0}kcal</span></div>` : ''}
         </div>
       </div>`;
@@ -977,49 +978,79 @@ function nutritionView() {
     </section>`;
 }
 
-function updateNutSuggestions(query) {
-  const el = document.getElementById('nut-suggestions');
-  if (!el) return;
-  const list = foodSuggestions(query);
-  if (!list.length) { el.hidden = true; return; }
-  el.innerHTML = list.map((f) =>
-    `<button type="button" class="nut-sug-item" data-action="nut-suggest"
-      data-name="${esc(f.name)}" data-carbs="${f.carbs ?? ''}" data-kcal="${f.kcal ?? ''}">
-      <span class="nut-sug-name">${esc(f.name)}</span>
-      <span class="nut-sug-nums">${f.carbs != null ? `탄 ${f.carbs}g` : ''} ${f.kcal != null ? `${f.kcal}kcal` : ''}</span>
-    </button>`
-  ).join('');
-  el.hidden = false;
+function nutFoodDisplay(m) {
+  if (!m) return null;
+  if (m.items?.length) return m.items.map((it) => it.food).filter(Boolean).join(', ') || null;
+  return m.food || null;
+}
+
+function renderNutItems() {
+  const items = state.edit?.nutItems;
+  const list = document.getElementById('nut-items-list');
+  if (!list || !items) return;
+  list.innerHTML = items.map((item, i) => `
+    <div class="nut-item-row" data-idx="${i}">
+      <div class="nut-item-food-wrap">
+        <input type="text" class="nut-item-food" data-idx="${i}" placeholder="음식명" autocomplete="off" value="${esc(item.food || '')}">
+        <div class="nut-suggestions" id="nut-sug-${i}" hidden></div>
+      </div>
+      <input type="number" inputmode="decimal" class="nut-item-carbs" data-idx="${i}" placeholder="탄" min="0" max="500" step="0.5" value="${item.carbs ?? ''}">
+      <input type="number" inputmode="numeric" class="nut-item-kcal" data-idx="${i}" placeholder="kcal" min="0" max="3000" value="${item.kcal ?? ''}">
+      <button type="button" class="nut-item-del" data-action="nut-remove-item" data-idx="${i}" ${items.length <= 1 ? 'style="visibility:hidden"' : ''}>×</button>
+    </div>`).join('');
+  updateNutTotal();
+}
+
+function updateNutTotal() {
+  const items = state.edit?.nutItems;
+  if (!items) return;
+  document.querySelectorAll('.nut-item-row').forEach((row, i) => {
+    if (!items[i]) return;
+    items[i].food = row.querySelector('.nut-item-food')?.value || '';
+    const c = row.querySelector('.nut-item-carbs')?.value;
+    const k = row.querySelector('.nut-item-kcal')?.value;
+    items[i].carbs = c === '' || c == null ? null : parseFloat(c);
+    items[i].kcal = k === '' || k == null ? null : Number(k);
+  });
+  const totalCarbs = items.reduce((s, it) => s + (Number(it.carbs) || 0), 0);
+  const totalKcal = items.reduce((s, it) => s + (Number(it.kcal) || 0), 0);
+  const el = document.getElementById('nut-total');
+  if (el) el.textContent = `합계: 탄 ${Math.round(totalCarbs * 10) / 10}g · ${Math.round(totalKcal)}kcal`;
 }
 
 function updateNutPortion(portionVal) {
   const scan = state.edit?.nutScan;
   if (!scan || !scan.servingSize) return;
   const ratio = portionVal / scan.servingSize;
-  const form = document.getElementById('nut-form');
-  if (!form) return;
-  if (scan.carbsPerServing != null) form.elements.carbs.value = Math.round(scan.carbsPerServing * ratio * 10) / 10;
-  if (scan.kcalPerServing != null) form.elements.kcal.value = Math.round(scan.kcalPerServing * ratio);
+  const rows = document.querySelectorAll('.nut-item-row');
+  const row = rows[scan.itemIdx ?? rows.length - 1];
+  if (!row) return;
+  const carbsEl = row.querySelector('.nut-item-carbs');
+  const kcalEl = row.querySelector('.nut-item-kcal');
+  if (carbsEl && scan.carbsPerServing != null) carbsEl.value = Math.round(scan.carbsPerServing * ratio * 10) / 10;
+  if (kcalEl && scan.kcalPerServing != null) kcalEl.value = Math.round(scan.kcalPerServing * ratio);
+  updateNutTotal();
 }
 
 function openNutSheet(day, slot) {
   const existing = (state.nutrition[day] || {})[slot] || {};
-  state.edit = { nutDay: day, nutSlot: slot };
-  const hasData = existing.food || existing.carbs != null || existing.kcal != null;
+  const initItems = existing.items?.length
+    ? existing.items.map((it) => ({ ...it }))
+    : (existing.food || existing.carbs != null || existing.kcal != null)
+      ? [{ food: existing.food || '', carbs: existing.carbs, kcal: existing.kcal }]
+      : [{ food: '', carbs: null, kcal: null }];
+  state.edit = { nutDay: day, nutSlot: slot, nutScan: null, nutItems: initItems };
+  const hasData = existing.items?.length || existing.food || existing.carbs != null || existing.kcal != null;
   $sheet.innerHTML = `<div class="overlay" data-action="close-sheet"></div>
     <form class="sheet" id="nut-form">
       <div class="sheet-head"><b>${shortDay(day)} · ${NUT_SLOT_NAME[slot]}</b><button type="button" class="nav" data-action="close-sheet" aria-label="닫기">✕</button></div>
-      <fieldset>
-        <legend>🍽 식단 기록</legend>
-        <div class="nut-food-wrap">
-          <label>메뉴
-            <textarea name="food" rows="2" placeholder="예) 현미밥 140g, 된장국, 두부조림" autocomplete="off">${esc(existing.food)}</textarea>
-          </label>
-          <div id="nut-suggestions" class="nut-suggestions" hidden></div>
-        </div>
-        <div class="nut-scan-row">
-          <label class="btn" id="nut-scan-btn">📷 영양성분표 스캔<input type="file" accept="image/*" id="nut-label-file" hidden></label>
-          <span class="hint" style="font-size:12px">사진 찍어 올리면 자동 입력</span>
+      <div class="nut-items-wrap">
+        <div class="nut-items-labels"><span class="grow">음식</span><span class="nut-col-carbs">탄(g)</span><span class="nut-col-kcal">kcal</span><span class="nut-col-del"></span></div>
+        <div id="nut-items-list"></div>
+        <button type="button" class="nut-add-btn" data-action="nut-add-item">+ 음식 추가</button>
+        <div class="nut-total-bar">
+          <span id="nut-total" class="nut-total">합계: –</span>
+          <label class="btn nut-scan-btn-sm" id="nut-scan-btn">📷 스캔<input type="file" accept="image/*" id="nut-label-file" hidden></label>
         </div>
         <div id="nut-portion-section" class="nut-portion-section" hidden>
           <p class="nut-portion-info" id="nut-portion-info"></p>
@@ -1029,37 +1060,43 @@ function openNutSheet(day, slot) {
               <span id="nut-portion-unit">g</span>
             </div>
           </label>
-          <p class="hint">입력하면 탄수화물·칼로리 자동 비례 계산</p>
+          <p class="hint">마지막 추가된 음식에 비례 계산</p>
         </div>
-        <div class="two">
-          <label>탄수화물 (g)<input type="number" inputmode="decimal" name="carbs" min="0" max="500" step="0.5" value="${existing.carbs ?? ''}" placeholder="0"></label>
-          <label>칼로리 (kcal)<input type="number" inputmode="numeric" name="kcal" min="0" max="3000" value="${existing.kcal ?? ''}" placeholder="0"></label>
-        </div>
-        <p class="hint">저장하면 다음에 메뉴 입력 시 자동완성 돼요</p>
-      </fieldset>
+        <p class="hint">저장하면 다음에 자동완성 돼요</p>
+      </div>
       <div class="actions">
         ${hasData ? '<button type="button" class="danger" data-action="nut-delete">삭제</button>' : ''}
         <button type="submit" class="primary">저장</button>
       </div>
     </form>`;
   document.body.classList.add('locked');
-  if (existing.food) updateNutSuggestions(existing.food);
+  renderNutItems();
 }
 
-function saveNutEntry(form) {
+function saveNutEntry() {
+  updateNutTotal();
   const { nutDay, nutSlot } = state.edit;
-  const fd = new FormData(form);
-  const food = fd.get('food').trim() || null;
-  const carbs = fd.get('carbs') === '' ? null : parseFloat(fd.get('carbs'));
-  const kcal = fd.get('kcal') === '' ? null : Math.round(Number(fd.get('kcal')));
+  const items = (state.edit.nutItems || [])
+    .map((it) => ({
+      food: (it.food || '').trim() || null,
+      carbs: it.carbs != null && it.carbs !== '' ? parseFloat(it.carbs) : null,
+      kcal: it.kcal != null && it.kcal !== '' ? Math.round(Number(it.kcal)) : null,
+    }))
+    .filter((it) => it.food || it.carbs != null || it.kcal != null);
+  const totalCarbs = items.reduce((s, it) => s + (Number(it.carbs) || 0), 0);
+  const totalKcal = items.reduce((s, it) => s + (Number(it.kcal) || 0), 0);
   if (!state.nutrition[nutDay]) state.nutrition[nutDay] = {};
-  if (!food && carbs == null && kcal == null) {
+  if (!items.length) {
     delete state.nutrition[nutDay][nutSlot];
   } else {
-    state.nutrition[nutDay][nutSlot] = { food, carbs, kcal };
+    state.nutrition[nutDay][nutSlot] = {
+      items,
+      carbs: Math.round(totalCarbs * 10) / 10 || null,
+      kcal: Math.round(totalKcal) || null,
+    };
+    items.forEach((it) => learnFood(it.food, it.carbs, it.kcal));
   }
   if (!Object.keys(state.nutrition[nutDay]).length) delete state.nutrition[nutDay];
-  learnFood(food, carbs, kcal);
   saveNutrition();
   closeSheet();
   render();
@@ -1112,13 +1149,40 @@ document.addEventListener('click', async (ev) => {
     case 'nut-edit': return openNutSheet(el.dataset.day, el.dataset.slot);
     case 'nut-delete': return deleteNutEntry();
     case 'nut-suggest': {
-      const form = document.getElementById('nut-form');
-      if (form) {
-        form.elements.food.value = el.dataset.name;
-        if (el.dataset.carbs !== '') form.elements.carbs.value = el.dataset.carbs;
-        if (el.dataset.kcal !== '') form.elements.kcal.value = el.dataset.kcal;
-        document.getElementById('nut-suggestions').hidden = true;
+      // 하위 호환 (사용 안 될 수 있음)
+      return;
+    }
+    case 'nut-suggest-item': {
+      const idx = parseInt(el.dataset.idx);
+      const rows = document.querySelectorAll('.nut-item-row');
+      const row = rows[idx];
+      if (row) {
+        const foodEl = row.querySelector('.nut-item-food');
+        const carbsEl = row.querySelector('.nut-item-carbs');
+        const kcalEl = row.querySelector('.nut-item-kcal');
+        if (foodEl) foodEl.value = el.dataset.name;
+        if (carbsEl && el.dataset.carbs !== '') carbsEl.value = el.dataset.carbs;
+        if (kcalEl && el.dataset.kcal !== '') kcalEl.value = el.dataset.kcal;
+        const sugEl = document.getElementById(`nut-sug-${idx}`);
+        if (sugEl) sugEl.hidden = true;
+        updateNutTotal();
       }
+      return;
+    }
+    case 'nut-add-item': {
+      updateNutTotal();
+      state.edit.nutItems.push({ food: '', carbs: null, kcal: null });
+      renderNutItems();
+      const rows = document.querySelectorAll('.nut-item-row');
+      rows[rows.length - 1]?.querySelector('.nut-item-food')?.focus();
+      return;
+    }
+    case 'nut-remove-item': {
+      updateNutTotal();
+      const idx = parseInt(el.dataset.idx);
+      state.edit.nutItems.splice(idx, 1);
+      if (state.edit.nutScan?.itemIdx >= idx) state.edit.nutScan.itemIdx--;
+      renderNutItems();
       return;
     }
     case 'save-anthropic-key': {
@@ -1178,25 +1242,23 @@ document.addEventListener('change', (ev) => {
   }
   if (inp.id === 'nut-label-file' && inp.files[0]) {
     scanNutritionLabel(inp.files[0], (result) => {
-      const form = document.getElementById('nut-form');
-      if (!form) return;
-      if (result.carbs != null) form.elements.carbs.value = result.carbs;
-      if (result.kcal != null) form.elements.kcal.value = result.kcal;
-      // 비율 계산 섹션 표시
-      if (result.serving_size && state.edit) {
+      if (!state.edit) return;
+      updateNutTotal();
+      // 새 항목 추가 (스캔된 값으로)
+      state.edit.nutItems.push({ food: '', carbs: result.carbs, kcal: result.kcal });
+      const newIdx = state.edit.nutItems.length - 1;
+      renderNutItems();
+      document.querySelectorAll('.nut-item-row')[newIdx]?.querySelector('.nut-item-food')?.focus();
+      // 비율 계산 섹션
+      if (result.serving_size) {
         const unit = result.serving_unit || 'g';
-        state.edit.nutScan = {
-          servingSize: result.serving_size,
-          servingUnit: unit,
-          carbsPerServing: result.carbs,
-          kcalPerServing: result.kcal,
-        };
+        state.edit.nutScan = { itemIdx: newIdx, servingSize: result.serving_size, servingUnit: unit, carbsPerServing: result.carbs, kcalPerServing: result.kcal };
         const sec = document.getElementById('nut-portion-section');
         const info = document.getElementById('nut-portion-info');
         const portionInp = document.getElementById('nut-portion-input');
         const portionUnit = document.getElementById('nut-portion-unit');
         if (sec && info && portionInp && portionUnit) {
-          info.textContent = `영양성분표 기준: 1회 제공량 ${result.serving_size}${unit}${result.carbs_calculated ? ' (탄수화물 역산)' : ''}`;
+          info.textContent = `스캔 기준: 1회 제공량 ${result.serving_size}${unit}${result.carbs_calculated ? ' (탄수화물 역산)' : ''}`;
           portionInp.value = result.serving_size;
           portionUnit.textContent = unit;
           sec.hidden = false;
@@ -1216,8 +1278,25 @@ document.addEventListener('change', (ev) => {
 
 // 혈당을 입력하면 측정 시각이 비어 있을 때 지금 시각으로 채움
 document.addEventListener('input', (ev) => {
-  if (ev.target.closest('#nut-form') && ev.target.name === 'food') {
-    updateNutSuggestions(ev.target.value);
+  if (ev.target.classList.contains('nut-item-food')) {
+    const idx = ev.target.dataset.idx;
+    const list = foodSuggestions(ev.target.value);
+    const sugEl = document.getElementById(`nut-sug-${idx}`);
+    if (sugEl) {
+      if (!list.length) { sugEl.hidden = true; }
+      else {
+        sugEl.innerHTML = list.map((f) =>
+          `<button type="button" class="nut-sug-item" data-action="nut-suggest-item" data-idx="${idx}"
+            data-name="${esc(f.name)}" data-carbs="${f.carbs ?? ''}" data-kcal="${f.kcal ?? ''}">
+            <span class="nut-sug-name">${esc(f.name)}</span>
+            <span class="nut-sug-nums">${f.carbs != null ? `탄 ${f.carbs}g` : ''} ${f.kcal != null ? `${f.kcal}kcal` : ''}</span>
+          </button>`).join('');
+        sugEl.hidden = false;
+      }
+    }
+  }
+  if (ev.target.classList.contains('nut-item-carbs') || ev.target.classList.contains('nut-item-kcal')) {
+    updateNutTotal();
   }
   if (ev.target.id === 'nut-portion-input') {
     const val = parseFloat(ev.target.value);
@@ -1241,7 +1320,7 @@ document.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const f = ev.target;
   if (f.id === 'entry-form') return saveEntry(f);
-  if (f.id === 'nut-form') return saveNutEntry(f);
+  if (f.id === 'nut-form') return saveNutEntry();
   if (f.id === 'login-form') {
     const code = new FormData(f).get('code').trim().replace(/^.*k=/, '');
     if (!(await signInWithKey(code))) toast('코드가 맞지 않아요');

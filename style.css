@@ -253,16 +253,29 @@ button:disabled { opacity: .6; }
 .prog-bar { height: 7px; background: var(--line); border-radius: 999px; overflow: hidden; }
 .prog-fill { height: 100%; border-radius: 999px; transition: width 0.3s ease; min-width: 2px; }
 
-/* 영양 입력 시트 */
-.nut-food-wrap { display: flex; flex-direction: column; gap: 0; }
+/* 영양 입력 시트 - 다중 항목 */
+.nut-items-wrap { display: flex; flex-direction: column; gap: 8px; }
+.nut-items-labels { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); padding: 0 2px 0 0; }
+.nut-item-row { display: flex; align-items: flex-start; gap: 5px; }
+.nut-item-food-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.nut-item-food { width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 9px 10px; font-size: 15px; color: var(--text); min-height: 40px; }
+.nut-item-food:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.nut-col-carbs { width: 58px; }
+.nut-col-kcal { width: 65px; }
+.nut-col-del { width: 30px; }
+.nut-item-carbs, .nut-item-kcal { border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 9px 6px; font-size: 14px; color: var(--text); min-height: 40px; text-align: center; }
+.nut-item-carbs:focus, .nut-item-kcal:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.nut-item-del { border: 0; background: none; color: var(--muted); font-size: 20px; padding: 0; width: 30px; height: 40px; line-height: 1; }
+.nut-add-btn { border: 1px dashed var(--line); background: transparent; border-radius: 10px; padding: 10px; color: var(--text-2); width: 100%; font-size: 14px; }
+.nut-total-bar { display: flex; justify-content: space-between; align-items: center; padding: 2px 0; }
+.nut-total { font-weight: 700; font-size: 14px; }
+.nut-scan-btn-sm { font-size: 13px; padding: 7px 12px; white-space: nowrap; }
 .nut-suggestions { border: 1px solid var(--line); border-top: none; border-radius: 0 0 10px 10px; background: var(--surface); overflow: hidden; margin-top: -1px; }
-.nut-sug-item { display: flex; justify-content: space-between; align-items: center; width: 100%; border: 0; border-top: 1px solid var(--line); background: none; padding: 10px 12px; text-align: left; gap: 8px; cursor: pointer; }
+.nut-sug-item { display: flex; justify-content: space-between; align-items: center; width: 100%; border: 0; border-top: 1px solid var(--line); background: none; padding: 9px 10px; text-align: left; gap: 8px; cursor: pointer; }
 .nut-sug-item:first-child { border-top: 0; }
 .nut-sug-item:active { background: var(--bg); }
-.nut-sug-name { font-size: 14px; color: var(--text); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nut-sug-name { font-size: 13.5px; color: var(--text); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nut-sug-nums { font-size: 12px; color: var(--muted); white-space: nowrap; }
-.nut-scan-row { display: flex; align-items: center; gap: 10px; }
-.nut-scan-row .btn { white-space: nowrap; font-size: 14px; }
 .nut-portion-section { background: var(--bg); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .nut-portion-info { font-size: 12.5px; color: var(--muted); margin: 0; }
 .nut-portion-row { display: flex; align-items: center; gap: 8px; }
