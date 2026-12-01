@@ -12,6 +12,12 @@ const KETONE_DISPLAY = { '': '선택 안 함', '0': '음성 (-)', '5': '± (5 mg
 const DEFAULTS = { fasting: 95, post1h: 140, post2h: 120, low: 60, postHours: 2, mealAlarm: true, fastingAlarm: '07:00' };
 const STATUS_LABEL = { ok: '✓ 정상', high: '▲ 초과', low: '▼ 낮음' };
 
+const NUT_SLOTS = ['nut-breakfast', 'nut-snack1', 'nut-lunch', 'nut-snack2', 'nut-dinner', 'nut-latenight'];
+const NUT_SLOT_NAME = { 'nut-breakfast': '아침', 'nut-snack1': '오전간식', 'nut-lunch': '점심', 'nut-snack2': '오후간식', 'nut-dinner': '저녁', 'nut-latenight': '야식' };
+const NUT_CARB_GOAL = 135;
+const NUT_KCAL_GOAL = 1800;
+const NUT_STORE = 'gdm-nutrition';
+
 const state = {
   user: null,
   view: 'day',
@@ -20,6 +26,7 @@ const state = {
   weekStart: mondayOf(todayStr()),
   week: [],
   settings: { ...DEFAULTS },
+  nutrition: {},
   edit: null,
   pushOn: false,
 };
@@ -57,6 +64,17 @@ function toast(msg) {
   $toast.hidden = false;
   clearTimeout(toast.t);
   toast.t = setTimeout(() => { $toast.hidden = true; }, 2600);
+}
+
+/* ---------- 영양 데이터 (localStorage) ---------- */
+function loadNutrition() {
+  try {
+    const raw = localStorage.getItem(NUT_STORE);
+    state.nutrition = raw ? JSON.parse(raw) : {};
+  } catch { state.nutrition = {}; }
+}
+function saveNutrition() {
+  try { localStorage.setItem(NUT_STORE, JSON.stringify(state.nutrition)); } catch {}
 }
 
 /* ---------- 판정 ---------- */
@@ -783,20 +801,143 @@ async function exportCsv() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+/* ---------- 화면: 영양 ---------- */
+function nutProgressBars(carbs, kcal) {
+  const carbPct = Math.min(100, Math.round((carbs / NUT_CARB_GOAL) * 100));
+  const kcalPct = Math.min(100, Math.round((kcal / NUT_KCAL_GOAL) * 100));
+  const carbColor = carbs > NUT_CARB_GOAL ? 'var(--high)' : carbs >= Math.round(NUT_CARB_GOAL * 0.8) ? 'var(--good)' : 'var(--accent)';
+  const kcalColor = kcal > NUT_KCAL_GOAL ? 'var(--high)' : kcal >= Math.round(NUT_KCAL_GOAL * 0.8) ? 'var(--good)' : 'var(--accent)';
+  return `<div class="nut-progress">
+    <div class="nut-prog-row"><span>탄수화물 ${carbs}g<span class="muted"> / 목표 ${NUT_CARB_GOAL}g</span></span><span style="color:${carbs > NUT_CARB_GOAL ? 'var(--high-ink)' : 'var(--text-2)'}">${carbPct}%</span></div>
+    <div class="prog-bar"><div class="prog-fill" style="width:${carbPct}%;background:${carbColor}"></div></div>
+    <div class="nut-prog-row"><span>칼로리 ${kcal}kcal<span class="muted"> / 목표 ${NUT_KCAL_GOAL}kcal</span></span><span style="color:${kcal > NUT_KCAL_GOAL ? 'var(--high-ink)' : 'var(--text-2)'}">${kcalPct}%</span></div>
+    <div class="prog-bar"><div class="prog-fill" style="width:${kcalPct}%;background:${kcalColor}"></div></div>
+  </div>`;
+}
+
+function nutritionView() {
+  const days = [...Array(7)].map((_, i) => addDays(state.weekStart, i));
+  let weekCarbSum = 0, weekKcalSum = 0, recordedDays = 0;
+
+  const dayBlocks = days.map((d) => {
+    const dayData = state.nutrition[d] || {};
+    let dayCarbs = 0, dayKcal = 0;
+    NUT_SLOTS.forEach((s) => {
+      dayCarbs += Number(dayData[s]?.carbs || 0);
+      dayKcal += Number(dayData[s]?.kcal || 0);
+    });
+    if (dayCarbs > 0 || dayKcal > 0) { weekCarbSum += dayCarbs; weekKcalSum += dayKcal; recordedDays++; }
+    const isToday = d === todayStr();
+    const mealRows = NUT_SLOTS.map((s) => {
+      const m = dayData[s];
+      return `<div class="nut-row" data-action="nut-edit" data-day="${d}" data-slot="${s}">
+        <span class="nut-slot">${NUT_SLOT_NAME[s]}</span>
+        <div class="grow">
+          ${m?.food ? `<div class="food">${esc(m.food)}</div>` : '<div class="muted" style="font-size:13px">탭해서 기록</div>'}
+          ${(m?.carbs != null || m?.kcal != null) ? `<div class="nut-nums"><span class="nut-tag carb">탄 ${m.carbs ?? 0}g</span><span class="nut-tag kcal">${m.kcal ?? 0}kcal</span></div>` : ''}
+        </div>
+      </div>`;
+    }).join('');
+    return `<div class="panel day-block">
+      <div class="panel-head"><b>${shortDay(d)}${isToday ? ' · 오늘' : ''}</b>
+        ${dayCarbs > 0 || dayKcal > 0 ? `<span class="muted">탄 ${dayCarbs}g · ${dayKcal}kcal</span>` : '<span class="muted">미입력</span>'}
+      </div>
+      ${mealRows}
+      ${dayCarbs > 0 || dayKcal > 0 ? nutProgressBars(dayCarbs, dayKcal) : ''}
+    </div>`;
+  }).join('');
+
+  const avgCarbs = recordedDays ? Math.round(weekCarbSum / recordedDays) : null;
+  const avgKcal = recordedDays ? Math.round(weekKcalSum / recordedDays) : null;
+
+  return `${weekHeader()}
+    <section class="list">
+      <div class="tiles">
+        <div class="tile"><span class="muted">평균 탄수화물</span><b>${avgCarbs ?? '–'}<small>${avgCarbs != null ? 'g' : ''}</small></b><span class="muted">목표 ${NUT_CARB_GOAL}g</span></div>
+        <div class="tile"><span class="muted">평균 칼로리</span><b>${avgKcal ?? '–'}<small>${avgKcal != null ? 'kcal' : ''}</small></b><span class="muted">목표 ${NUT_KCAL_GOAL}kcal</span></div>
+        <div class="tile"><span class="muted">기록한 날</span><b>${recordedDays}<small>일</small></b></div>
+      </div>
+      <div class="panel" style="font-size:13px;color:var(--muted)"><b style="color:var(--text)">어떻게 입력하나요?</b><br>각 끼니를 탭해서 메뉴와 탄수화물(g), 칼로리(kcal)를 직접 입력하세요. 포장 식품은 영양성분표를, 집밥은 대략적으로 입력해도 돼요.</div>
+      ${dayBlocks}
+    </section>`;
+}
+
+function openNutSheet(day, slot) {
+  const existing = (state.nutrition[day] || {})[slot] || {};
+  state.edit = { nutDay: day, nutSlot: slot };
+  const hasData = existing.food || existing.carbs != null || existing.kcal != null;
+  $sheet.innerHTML = `<div class="overlay" data-action="close-sheet"></div>
+    <form class="sheet" id="nut-form">
+      <div class="sheet-head"><b>${shortDay(day)} · ${NUT_SLOT_NAME[slot]}</b><button type="button" class="nav" data-action="close-sheet" aria-label="닫기">✕</button></div>
+      <fieldset>
+        <legend>🍽 식단 기록</legend>
+        <label>메뉴 (무엇을 먹었나요)
+          <textarea name="food" rows="2" placeholder="예) 현미밥 1/2공기, 된장국, 두부조림">${esc(existing.food)}</textarea>
+        </label>
+        <div class="two">
+          <label>탄수화물 (g)
+            <input type="number" inputmode="decimal" name="carbs" min="0" max="500" step="0.5" value="${existing.carbs ?? ''}" placeholder="0">
+          </label>
+          <label>칼로리 (kcal)
+            <input type="number" inputmode="numeric" name="kcal" min="0" max="3000" value="${existing.kcal ?? ''}" placeholder="0">
+          </label>
+        </div>
+        <p class="hint">포장 식품: 영양성분표 참고 · 집밥: 대략적으로 입력해도 돼요</p>
+      </fieldset>
+      <div class="actions">
+        ${hasData ? '<button type="button" class="danger" data-action="nut-delete">삭제</button>' : ''}
+        <button type="submit" class="primary">저장</button>
+      </div>
+    </form>`;
+  document.body.classList.add('locked');
+}
+
+function saveNutEntry(form) {
+  const { nutDay, nutSlot } = state.edit;
+  const fd = new FormData(form);
+  const food = fd.get('food').trim() || null;
+  const carbs = fd.get('carbs') === '' ? null : parseFloat(fd.get('carbs'));
+  const kcal = fd.get('kcal') === '' ? null : Math.round(Number(fd.get('kcal')));
+  if (!state.nutrition[nutDay]) state.nutrition[nutDay] = {};
+  if (!food && carbs == null && kcal == null) {
+    delete state.nutrition[nutDay][nutSlot];
+  } else {
+    state.nutrition[nutDay][nutSlot] = { food, carbs, kcal };
+  }
+  if (!Object.keys(state.nutrition[nutDay]).length) delete state.nutrition[nutDay];
+  saveNutrition();
+  closeSheet();
+  render();
+  toast('저장했어요');
+}
+
+function deleteNutEntry() {
+  const { nutDay, nutSlot } = state.edit;
+  if (state.nutrition[nutDay]) {
+    delete state.nutrition[nutDay][nutSlot];
+    if (!Object.keys(state.nutrition[nutDay]).length) delete state.nutrition[nutDay];
+  }
+  saveNutrition();
+  closeSheet();
+  render();
+  toast('삭제했어요');
+}
+
 /* ---------- 렌더 ---------- */
 function render() {
   if (!state.user) { $app.innerHTML = loginView(); return; }
-  const views = { day: dayView, meals: mealsView, stats: statsView, settings: settingsView };
+  const views = { day: dayView, meals: mealsView, stats: statsView, nutrition: nutritionView, settings: settingsView };
   const body = (views[state.view] || dayView)();
   const tab = (v, ico, label) => `<button class="${state.view === v ? 'on' : ''}" data-action="tab" data-view="${v}"><span>${ico}</span>${label}</button>`;
   $app.innerHTML = `<main>${body}</main>
-    <nav class="tabs">${tab('day', '📝', '기록')}${tab('meals', '🍱', '식단')}${tab('stats', '📊', '통계')}${tab('settings', '⚙️', '설정')}</nav>`;
+    <nav class="tabs">${tab('day', '📝', '기록')}${tab('meals', '🍱', '식단')}${tab('nutrition', '🥗', '영양')}${tab('stats', '📊', '통계')}${tab('settings', '⚙️', '설정')}</nav>`;
 }
 
 async function refresh() {
   if (!state.user) return render();
   if (state.view === 'day') await loadDay();
   if (state.view === 'stats' || state.view === 'meals') await loadWeek();
+  if (state.view === 'nutrition') loadNutrition();
   if (state.view === 'settings') await refreshPushState();
   render();
 }
@@ -813,6 +954,8 @@ document.addEventListener('click', async (ev) => {
       $viewer.hidden = false;
       return;
     case 'edit': return openSheet(el.dataset.slot, el.dataset.id);
+    case 'nut-edit': return openNutSheet(el.dataset.day, el.dataset.slot);
+    case 'nut-delete': return deleteNutEntry();
     case 'close-sheet': return closeSheet();
     case 'delete': return deleteEntry();
     case 'ex-min': {
@@ -882,6 +1025,7 @@ document.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const f = ev.target;
   if (f.id === 'entry-form') return saveEntry(f);
+  if (f.id === 'nut-form') return saveNutEntry(f);
   if (f.id === 'login-form') {
     const code = new FormData(f).get('code').trim().replace(/^.*k=/, '');
     if (!(await signInWithKey(code))) toast('코드가 맞지 않아요');
@@ -941,6 +1085,7 @@ let realtime = null;
 async function onSignedIn(user) {
   state.user = user;
   await loadSettings();
+  loadNutrition();
   await refresh();
   ensureFastingReminders();
   if (!realtime) {
