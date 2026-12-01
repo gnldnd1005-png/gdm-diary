@@ -152,12 +152,12 @@ async function scanNutritionLabel(imageFile, onResult) {
       },
       body: JSON.stringify({
         model: 'claude-haiku-4-5-20251001',
-        max_tokens: 300,
+        max_tokens: 400,
         messages: [{
           role: 'user',
           content: [
             { type: 'image', source: { type: 'base64', media_type: mediaType, data: base64 } },
-            { type: 'text', text: '이 영양성분표 이미지에서 1회 제공량 기준으로 열량(kcal)과 탄수화물(g)을 읽어주세요. 숫자만 추출해서 JSON으로만 답하세요: {"kcal": 숫자, "carbs": 숫자, "serving": "1회제공량설명"}' }
+            { type: 'text', text: '이 영양성분표 이미지에서 1회 제공량 기준으로 다음을 추출해 JSON으로만 답하세요. 탄수화물(carbs)이 없으면 단백질과 지방으로 역산(carbs=반올림((kcal-fat*9-protein*4)/4)), 단백질도 없으면 null. {"serving_size": 1회제공량숫자, "serving_unit": "g또는ml", "kcal": 숫자, "carbs": 숫자또는null, "protein": 숫자또는null, "fat": 숫자또는null, "carbs_calculated": 역산했으면true아니면false}' }
           ]
         }]
       }),
@@ -169,7 +169,8 @@ async function scanNutritionLabel(imageFile, onResult) {
     if (!match) throw new Error('응답에서 값을 찾지 못했어요');
     const result = JSON.parse(match[0]);
     onResult(result);
-    toast(`추출 완료: 탄 ${result.carbs ?? '?'}g · ${result.kcal ?? '?'}kcal${result.serving ? ' (' + result.serving + ')' : ''}`);
+    const carbNote = result.carbs_calculated ? ' (역산)' : '';
+    toast(`추출 완료: 탄 ${result.carbs ?? '?'}g${carbNote} · ${result.kcal ?? '?'}kcal`);
   } catch (err) {
     toast('스캔 실패: ' + err.message);
   } finally {
@@ -991,6 +992,16 @@ function updateNutSuggestions(query) {
   el.hidden = false;
 }
 
+function updateNutPortion(portionVal) {
+  const scan = state.edit?.nutScan;
+  if (!scan || !scan.servingSize) return;
+  const ratio = portionVal / scan.servingSize;
+  const form = document.getElementById('nut-form');
+  if (!form) return;
+  if (scan.carbsPerServing != null) form.elements.carbs.value = Math.round(scan.carbsPerServing * ratio * 10) / 10;
+  if (scan.kcalPerServing != null) form.elements.kcal.value = Math.round(scan.kcalPerServing * ratio);
+}
+
 function openNutSheet(day, slot) {
   const existing = (state.nutrition[day] || {})[slot] || {};
   state.edit = { nutDay: day, nutSlot: slot };
@@ -1008,7 +1019,17 @@ function openNutSheet(day, slot) {
         </div>
         <div class="nut-scan-row">
           <label class="btn" id="nut-scan-btn">📷 영양성분표 스캔<input type="file" accept="image/*" id="nut-label-file" hidden></label>
-          <span class="hint" style="font-size:12px">사진 찍어 올리면 탄수화물·칼로리 자동 입력</span>
+          <span class="hint" style="font-size:12px">사진 찍어 올리면 자동 입력</span>
+        </div>
+        <div id="nut-portion-section" class="nut-portion-section" hidden>
+          <p class="nut-portion-info" id="nut-portion-info"></p>
+          <label>실제 먹은 양
+            <div class="nut-portion-row">
+              <input type="number" inputmode="decimal" id="nut-portion-input" min="0" step="1" placeholder="먹은 양">
+              <span id="nut-portion-unit">g</span>
+            </div>
+          </label>
+          <p class="hint">입력하면 탄수화물·칼로리 자동 비례 계산</p>
         </div>
         <div class="two">
           <label>탄수화물 (g)<input type="number" inputmode="decimal" name="carbs" min="0" max="500" step="0.5" value="${existing.carbs ?? ''}" placeholder="0"></label>
@@ -1161,6 +1182,26 @@ document.addEventListener('change', (ev) => {
       if (!form) return;
       if (result.carbs != null) form.elements.carbs.value = result.carbs;
       if (result.kcal != null) form.elements.kcal.value = result.kcal;
+      // 비율 계산 섹션 표시
+      if (result.serving_size && state.edit) {
+        const unit = result.serving_unit || 'g';
+        state.edit.nutScan = {
+          servingSize: result.serving_size,
+          servingUnit: unit,
+          carbsPerServing: result.carbs,
+          kcalPerServing: result.kcal,
+        };
+        const sec = document.getElementById('nut-portion-section');
+        const info = document.getElementById('nut-portion-info');
+        const portionInp = document.getElementById('nut-portion-input');
+        const portionUnit = document.getElementById('nut-portion-unit');
+        if (sec && info && portionInp && portionUnit) {
+          info.textContent = `영양성분표 기준: 1회 제공량 ${result.serving_size}${unit}${result.carbs_calculated ? ' (탄수화물 역산)' : ''}`;
+          portionInp.value = result.serving_size;
+          portionUnit.textContent = unit;
+          sec.hidden = false;
+        }
+      }
     });
     return;
   }
@@ -1177,6 +1218,10 @@ document.addEventListener('change', (ev) => {
 document.addEventListener('input', (ev) => {
   if (ev.target.closest('#nut-form') && ev.target.name === 'food') {
     updateNutSuggestions(ev.target.value);
+  }
+  if (ev.target.id === 'nut-portion-input') {
+    const val = parseFloat(ev.target.value);
+    if (!isNaN(val) && val > 0) updateNutPortion(val);
   }
   if (ev.target.name === 'exercise_min') {
     const v = ev.target.value;

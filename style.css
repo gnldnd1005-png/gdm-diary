@@ -263,6 +263,11 @@ button:disabled { opacity: .6; }
 .nut-sug-nums { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .nut-scan-row { display: flex; align-items: center; gap: 10px; }
 .nut-scan-row .btn { white-space: nowrap; font-size: 14px; }
+.nut-portion-section { background: var(--bg); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.nut-portion-info { font-size: 12.5px; color: var(--muted); margin: 0; }
+.nut-portion-row { display: flex; align-items: center; gap: 8px; }
+.nut-portion-row input { flex: 1; }
+.nut-portion-row span { font-size: 15px; color: var(--text-2); min-width: 20px; }
 
 /* 로그인 */
 .login { max-width: 360px; margin: 0 auto; padding: 18vh 24px 0; text-align: center; }
