@@ -1001,13 +1001,13 @@ function renderNutItems() {
   if (!list || !items) return;
   list.innerHTML = items.map((item, i) => `
     <div class="nut-item-row" data-idx="${i}">
-      <div class="nut-item-food-wrap">
-        <input type="text" class="nut-item-food" data-idx="${i}" placeholder="음식명" autocomplete="off" value="${esc(item.food || '')}">
-        <div class="nut-suggestions" id="nut-sug-${i}" hidden></div>
+      <div style="display:flex;gap:5px;align-items:center;width:100%">
+        <input type="text" class="nut-item-food" data-idx="${i}" placeholder="음식명" autocomplete="off" value="${esc(item.food || '')}" style="flex:1;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 10px;font-size:15px;color:var(--text)">
+        <input type="text" inputmode="decimal" class="nut-item-carbs" data-idx="${i}" placeholder="탄" value="${item.carbs ?? ''}" style="width:58px;flex-shrink:0;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 6px;font-size:14px;color:var(--text);text-align:center">
+        <input type="text" inputmode="numeric" class="nut-item-kcal" data-idx="${i}" placeholder="kcal" value="${item.kcal ?? ''}" style="width:65px;flex-shrink:0;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 6px;font-size:14px;color:var(--text);text-align:center">
+        <button type="button" class="nut-item-del" data-action="nut-remove-item" data-idx="${i}" style="${items.length <= 1 ? 'visibility:hidden;' : ''}border:0;background:none;color:var(--muted);font-size:20px;padding:0;width:30px;height:40px;line-height:1;flex-shrink:0">×</button>
       </div>
-      <input type="text" inputmode="decimal" class="nut-item-carbs" data-idx="${i}" placeholder="탄" value="${item.carbs ?? ''}">
-      <input type="text" inputmode="numeric" class="nut-item-kcal" data-idx="${i}" placeholder="kcal" value="${item.kcal ?? ''}">
-      <button type="button" class="nut-item-del" data-action="nut-remove-item" data-idx="${i}" ${items.length <= 1 ? 'style="visibility:hidden"' : ''}>×</button>
+      <div class="nut-suggestions" id="nut-sug-${i}" hidden></div>
     </div>`).join('')
   + `<button type="button" class="nut-add-row" data-action="nut-add-item">+ 음식 추가</button>`;
   updateNutTotal();
