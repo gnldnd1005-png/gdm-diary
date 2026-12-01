@@ -1285,12 +1285,13 @@ document.addEventListener('input', (ev) => {
     if (sugEl) {
       if (!list.length) { sugEl.hidden = true; }
       else {
-        sugEl.innerHTML = list.map((f) =>
-          `<button type="button" class="nut-sug-item" data-action="nut-suggest-item" data-idx="${idx}"
+        sugEl.innerHTML = list.map((f) => {
+          const nums = [f.carbs != null ? `탄${f.carbs}g` : '', f.kcal != null ? `${f.kcal}kcal` : ''].filter(Boolean).join('·');
+          return `<button type="button" class="nut-sug-item" data-action="nut-suggest-item" data-idx="${idx}"
             data-name="${esc(f.name)}" data-carbs="${f.carbs ?? ''}" data-kcal="${f.kcal ?? ''}">
-            <span class="nut-sug-name">${esc(f.name)}</span>
-            <span class="nut-sug-nums">${f.carbs != null ? `탄 ${f.carbs}g` : ''} ${f.kcal != null ? `${f.kcal}kcal` : ''}</span>
-          </button>`).join('');
+            <span class="nut-sug-name">${esc(f.name)}</span>${nums ? `<span class="nut-sug-nums">${nums}</span>` : ''}
+          </button>`;
+        }).join('');
         sugEl.hidden = false;
       }
     }
