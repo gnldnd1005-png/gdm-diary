@@ -1005,8 +1005,8 @@ function renderNutItems() {
         <input type="text" class="nut-item-food" data-idx="${i}" placeholder="음식명" autocomplete="off" value="${esc(item.food || '')}">
         <div class="nut-suggestions" id="nut-sug-${i}" hidden></div>
       </div>
-      <input type="number" inputmode="decimal" class="nut-item-carbs" data-idx="${i}" placeholder="탄" min="0" max="500" step="0.5" value="${item.carbs ?? ''}">
-      <input type="number" inputmode="numeric" class="nut-item-kcal" data-idx="${i}" placeholder="kcal" min="0" max="3000" value="${item.kcal ?? ''}">
+      <input type="text" inputmode="decimal" class="nut-item-carbs" data-idx="${i}" placeholder="탄" value="${item.carbs ?? ''}">
+      <input type="text" inputmode="numeric" class="nut-item-kcal" data-idx="${i}" placeholder="kcal" value="${item.kcal ?? ''}">
       <button type="button" class="nut-item-del" data-action="nut-remove-item" data-idx="${i}" ${items.length <= 1 ? 'style="visibility:hidden"' : ''}>×</button>
     </div>`).join('')
   + `<button type="button" class="nut-add-row" data-action="nut-add-item">+ 음식 추가</button>`;
