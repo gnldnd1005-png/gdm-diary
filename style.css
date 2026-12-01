@@ -253,6 +253,17 @@ button:disabled { opacity: .6; }
 .prog-bar { height: 7px; background: var(--line); border-radius: 999px; overflow: hidden; }
 .prog-fill { height: 100%; border-radius: 999px; transition: width 0.3s ease; min-width: 2px; }
 
+/* 영양 입력 시트 */
+.nut-food-wrap { display: flex; flex-direction: column; gap: 0; }
+.nut-suggestions { border: 1px solid var(--line); border-top: none; border-radius: 0 0 10px 10px; background: var(--surface); overflow: hidden; margin-top: -1px; }
+.nut-sug-item { display: flex; justify-content: space-between; align-items: center; width: 100%; border: 0; border-top: 1px solid var(--line); background: none; padding: 10px 12px; text-align: left; gap: 8px; cursor: pointer; }
+.nut-sug-item:first-child { border-top: 0; }
+.nut-sug-item:active { background: var(--bg); }
+.nut-sug-name { font-size: 14px; color: var(--text); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nut-sug-nums { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.nut-scan-row { display: flex; align-items: center; gap: 10px; }
+.nut-scan-row .btn { white-space: nowrap; font-size: 14px; }
+
 /* 로그인 */
 .login { max-width: 360px; margin: 0 auto; padding: 18vh 24px 0; text-align: center; }
 .login .logo { font-size: 48px; }

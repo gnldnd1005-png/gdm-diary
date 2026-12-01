@@ -17,6 +17,17 @@ const NUT_SLOT_NAME = { 'nut-breakfast': '아침', 'nut-snack1': '오전간식',
 const NUT_CARB_GOAL = 135;
 const NUT_KCAL_GOAL = 1800;
 const NUT_STORE = 'gdm-nutrition';
+const FOOD_DICT_STORE = 'gdm-food-dict';
+const ANT_KEY_STORE = 'gdm-anthropic-key';
+const FOOD_DICT_DEFAULTS = [
+  { name: '현미밥(백미5:현미5) 140g', carbs: 45, kcal: 200 },
+  { name: '우유 200ml', carbs: 10, kcal: 130 },
+  { name: '흰쌀밥 150g', carbs: 55, kcal: 220 },
+  { name: '계란 1개', carbs: 0, kcal: 70 },
+  { name: '두부 100g', carbs: 2, kcal: 80 },
+  { name: '사과 중간 1개', carbs: 25, kcal: 100 },
+  { name: '바나나 1개', carbs: 25, kcal: 90 },
+];
 
 const state = {
   user: null,
@@ -27,6 +38,7 @@ const state = {
   week: [],
   settings: { ...DEFAULTS },
   nutrition: {},
+  foodDict: [],
   edit: null,
   pushOn: false,
 };
@@ -75,6 +87,94 @@ function loadNutrition() {
 }
 function saveNutrition() {
   try { localStorage.setItem(NUT_STORE, JSON.stringify(state.nutrition)); } catch {}
+}
+
+/* ---------- 음식 사전 (localStorage) ---------- */
+function loadFoodDict() {
+  try {
+    const raw = localStorage.getItem(FOOD_DICT_STORE);
+    const saved = raw ? JSON.parse(raw) : [];
+    const names = new Set(saved.map((f) => f.name));
+    state.foodDict = [...saved, ...FOOD_DICT_DEFAULTS.filter((f) => !names.has(f.name))];
+  } catch { state.foodDict = [...FOOD_DICT_DEFAULTS]; }
+}
+function saveFoodDict() {
+  try { localStorage.setItem(FOOD_DICT_STORE, JSON.stringify(state.foodDict)); } catch {}
+}
+function learnFood(name, carbs, kcal) {
+  if (!name || (carbs == null && kcal == null)) return;
+  const idx = state.foodDict.findIndex((f) => f.name === name);
+  if (idx >= 0) {
+    state.foodDict[idx] = { name, carbs, kcal };
+  } else {
+    state.foodDict.unshift({ name, carbs, kcal });
+    if (state.foodDict.length > 300) state.foodDict = state.foodDict.slice(0, 300);
+  }
+  saveFoodDict();
+}
+function foodSuggestions(query) {
+  if (!query || !query.trim()) return [];
+  const q = query.trim().toLowerCase();
+  return state.foodDict.filter((f) => f.name.toLowerCase().includes(q)).slice(0, 6);
+}
+function getAnthropicKey() {
+  try { return localStorage.getItem(ANT_KEY_STORE) || ''; } catch { return ''; }
+}
+
+/* ---------- 영양성분표 AI 스캔 ---------- */
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(',')[1]);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function scanNutritionLabel(imageFile, onResult) {
+  const key = getAnthropicKey();
+  if (!key) {
+    toast('설정 탭에서 Anthropic API 키를 먼저 입력해 주세요.');
+    return;
+  }
+  const btn = document.getElementById('nut-scan-btn');
+  if (btn) { btn.disabled = true; btn.textContent = '분석 중…'; }
+  try {
+    const base64 = await fileToBase64(imageFile);
+    const mediaType = imageFile.type || 'image/jpeg';
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': key,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      },
+      body: JSON.stringify({
+        model: 'claude-haiku-4-5-20251001',
+        max_tokens: 300,
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: mediaType, data: base64 } },
+            { type: 'text', text: '이 영양성분표 이미지에서 1회 제공량 기준으로 열량(kcal)과 탄수화물(g)을 읽어주세요. 숫자만 추출해서 JSON으로만 답하세요: {"kcal": 숫자, "carbs": 숫자, "serving": "1회제공량설명"}' }
+          ]
+        }]
+      }),
+    });
+    if (!res.ok) throw new Error('API 오류 ' + res.status);
+    const data = await res.json();
+    const text = data.content[0]?.text || '';
+    const match = text.match(/\{[\s\S]*\}/);
+    if (!match) throw new Error('응답에서 값을 찾지 못했어요');
+    const result = JSON.parse(match[0]);
+    onResult(result);
+    toast(`추출 완료: 탄 ${result.carbs ?? '?'}g · ${result.kcal ?? '?'}kcal${result.serving ? ' (' + result.serving + ')' : ''}`);
+  } catch (err) {
+    toast('스캔 실패: ' + err.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '📷 영양성분표 스캔'; }
+  }
 }
 
 /* ---------- 판정 ---------- */
@@ -611,6 +711,20 @@ function settingsView() {
         <p>이 링크로 열면 바로 기록 화면이 나와요. 두 분만 갖고 계세요.</p>
         <div class="btns"><button data-action="copy-link">가족 링크 복사</button></div>
       </div>
+
+      <div class="panel">
+        <h3>🤖 AI 영양성분 스캔</h3>
+        <p class="hint">영양 탭에서 영양성분표 사진을 찍어 올리면 탄수화물·칼로리를 자동으로 읽어줘요.</p>
+        <p>${getAnthropicKey() ? '✅ API 키 설정됨' : '🔑 API 키 없음 — 스캔 기능 비활성화'}</p>
+        <label>Anthropic API 키 (새로 입력 또는 변경)
+          <input type="text" id="anthropic-key-input" placeholder="sk-ant-…" autocomplete="off" spellcheck="false">
+        </label>
+        <div class="btns">
+          <button data-action="save-anthropic-key">저장</button>
+          ${getAnthropicKey() ? '<button data-action="delete-anthropic-key">삭제</button>' : ''}
+        </div>
+        <p class="hint"><b>console.anthropic.com</b>에서 API 키 발급 후 붙여넣기 해주세요. 이 기기의 localStorage에만 저장되며 외부로 전송되지 않아요.</p>
+      </div>
     </section>`;
 }
 
@@ -862,6 +976,21 @@ function nutritionView() {
     </section>`;
 }
 
+function updateNutSuggestions(query) {
+  const el = document.getElementById('nut-suggestions');
+  if (!el) return;
+  const list = foodSuggestions(query);
+  if (!list.length) { el.hidden = true; return; }
+  el.innerHTML = list.map((f) =>
+    `<button type="button" class="nut-sug-item" data-action="nut-suggest"
+      data-name="${esc(f.name)}" data-carbs="${f.carbs ?? ''}" data-kcal="${f.kcal ?? ''}">
+      <span class="nut-sug-name">${esc(f.name)}</span>
+      <span class="nut-sug-nums">${f.carbs != null ? `탄 ${f.carbs}g` : ''} ${f.kcal != null ? `${f.kcal}kcal` : ''}</span>
+    </button>`
+  ).join('');
+  el.hidden = false;
+}
+
 function openNutSheet(day, slot) {
   const existing = (state.nutrition[day] || {})[slot] || {};
   state.edit = { nutDay: day, nutSlot: slot };
@@ -871,18 +1000,21 @@ function openNutSheet(day, slot) {
       <div class="sheet-head"><b>${shortDay(day)} · ${NUT_SLOT_NAME[slot]}</b><button type="button" class="nav" data-action="close-sheet" aria-label="닫기">✕</button></div>
       <fieldset>
         <legend>🍽 식단 기록</legend>
-        <label>메뉴 (무엇을 먹었나요)
-          <textarea name="food" rows="2" placeholder="예) 현미밥 1/2공기, 된장국, 두부조림">${esc(existing.food)}</textarea>
-        </label>
-        <div class="two">
-          <label>탄수화물 (g)
-            <input type="number" inputmode="decimal" name="carbs" min="0" max="500" step="0.5" value="${existing.carbs ?? ''}" placeholder="0">
+        <div class="nut-food-wrap">
+          <label>메뉴
+            <textarea name="food" rows="2" placeholder="예) 현미밥 140g, 된장국, 두부조림" autocomplete="off">${esc(existing.food)}</textarea>
           </label>
-          <label>칼로리 (kcal)
-            <input type="number" inputmode="numeric" name="kcal" min="0" max="3000" value="${existing.kcal ?? ''}" placeholder="0">
-          </label>
+          <div id="nut-suggestions" class="nut-suggestions" hidden></div>
         </div>
-        <p class="hint">포장 식품: 영양성분표 참고 · 집밥: 대략적으로 입력해도 돼요</p>
+        <div class="nut-scan-row">
+          <label class="btn" id="nut-scan-btn">📷 영양성분표 스캔<input type="file" accept="image/*" id="nut-label-file" hidden></label>
+          <span class="hint" style="font-size:12px">사진 찍어 올리면 탄수화물·칼로리 자동 입력</span>
+        </div>
+        <div class="two">
+          <label>탄수화물 (g)<input type="number" inputmode="decimal" name="carbs" min="0" max="500" step="0.5" value="${existing.carbs ?? ''}" placeholder="0"></label>
+          <label>칼로리 (kcal)<input type="number" inputmode="numeric" name="kcal" min="0" max="3000" value="${existing.kcal ?? ''}" placeholder="0"></label>
+        </div>
+        <p class="hint">저장하면 다음에 메뉴 입력 시 자동완성 돼요</p>
       </fieldset>
       <div class="actions">
         ${hasData ? '<button type="button" class="danger" data-action="nut-delete">삭제</button>' : ''}
@@ -890,6 +1022,7 @@ function openNutSheet(day, slot) {
       </div>
     </form>`;
   document.body.classList.add('locked');
+  if (existing.food) updateNutSuggestions(existing.food);
 }
 
 function saveNutEntry(form) {
@@ -905,6 +1038,7 @@ function saveNutEntry(form) {
     state.nutrition[nutDay][nutSlot] = { food, carbs, kcal };
   }
   if (!Object.keys(state.nutrition[nutDay]).length) delete state.nutrition[nutDay];
+  learnFood(food, carbs, kcal);
   saveNutrition();
   closeSheet();
   render();
@@ -956,6 +1090,31 @@ document.addEventListener('click', async (ev) => {
     case 'edit': return openSheet(el.dataset.slot, el.dataset.id);
     case 'nut-edit': return openNutSheet(el.dataset.day, el.dataset.slot);
     case 'nut-delete': return deleteNutEntry();
+    case 'nut-suggest': {
+      const form = document.getElementById('nut-form');
+      if (form) {
+        form.elements.food.value = el.dataset.name;
+        if (el.dataset.carbs !== '') form.elements.carbs.value = el.dataset.carbs;
+        if (el.dataset.kcal !== '') form.elements.kcal.value = el.dataset.kcal;
+        document.getElementById('nut-suggestions').hidden = true;
+      }
+      return;
+    }
+    case 'save-anthropic-key': {
+      const inp = document.getElementById('anthropic-key-input');
+      const key = inp?.value.trim() || '';
+      if (!key) return toast('API 키를 입력해 주세요');
+      try { localStorage.setItem(ANT_KEY_STORE, key); } catch {}
+      toast('API 키를 저장했어요');
+      render();
+      return;
+    }
+    case 'delete-anthropic-key': {
+      try { localStorage.removeItem(ANT_KEY_STORE); } catch {}
+      toast('API 키를 삭제했어요');
+      render();
+      return;
+    }
     case 'close-sheet': return closeSheet();
     case 'delete': return deleteEntry();
     case 'ex-min': {
@@ -996,6 +1155,15 @@ document.addEventListener('change', (ev) => {
     box.hidden = inp.value !== 'yes';
     if (box.hidden) inp.form.elements.exercise_min.value = '';
   }
+  if (inp.id === 'nut-label-file' && inp.files[0]) {
+    scanNutritionLabel(inp.files[0], (result) => {
+      const form = document.getElementById('nut-form');
+      if (!form) return;
+      if (result.carbs != null) form.elements.carbs.value = result.carbs;
+      if (result.kcal != null) form.elements.kcal.value = result.kcal;
+    });
+    return;
+  }
   if (inp.type === 'file' && inp.dataset.kind && state.edit) {
     const k = inp.dataset.kind;
     const file = inp.files[0];
@@ -1007,6 +1175,9 @@ document.addEventListener('change', (ev) => {
 
 // 혈당을 입력하면 측정 시각이 비어 있을 때 지금 시각으로 채움
 document.addEventListener('input', (ev) => {
+  if (ev.target.closest('#nut-form') && ev.target.name === 'food') {
+    updateNutSuggestions(ev.target.value);
+  }
   if (ev.target.name === 'exercise_min') {
     const v = ev.target.value;
     ev.target.form.querySelectorAll('.ex-min .chip').forEach((c) => c.classList.toggle('on', c.dataset.min === v));
@@ -1086,6 +1257,7 @@ async function onSignedIn(user) {
   state.user = user;
   await loadSettings();
   loadNutrition();
+  loadFoodDict();
   await refresh();
   ensureFastingReminders();
   if (!realtime) {
