@@ -1,5 +1,5 @@
-const CACHE = 'gdm-v9';
-const SHELL = ['./', 'index.html', 'style.css?v=9', 'app.js?v=9', 'config.js', 'manifest.json', 'icons/icon-192.png'];
+const CACHE = 'gdm-v10';
+const SHELL = ['./', 'index.html', 'style.css?v=10', 'app.js?v=10', 'config.js', 'manifest.json', 'icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

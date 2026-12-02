@@ -82,10 +82,15 @@ function toast(msg) {
 function loadNutrition() {
   state.nutrition = state.settings.nutritionData || {};
 }
-function saveNutrition() {
+// Supabase 쿼리는 await(또는 then) 해야 실제로 전송됨
+async function persistSettings() {
   state.settings.nutritionData = state.nutrition;
-  sb.from('settings').update({ data: state.settings }).eq('id', 1);
+  if (Array.isArray(state.foodDict)) state.settings.foodDict = state.foodDict;
+  const { error } = await sb.from('settings').update({ data: state.settings }).eq('id', 1);
+  if (error) { toast(`저장 실패: ${error.message}`); return false; }
+  return true;
 }
+function saveNutrition() { return persistSettings(); }
 
 /* ---------- 음식 사전 (Supabase) ---------- */
 function loadFoodDict() {
@@ -93,10 +98,8 @@ function loadFoodDict() {
   const names = new Set(saved.map((f) => f.name));
   state.foodDict = [...saved, ...FOOD_DICT_DEFAULTS.filter((f) => !names.has(f.name))];
 }
-function saveFoodDict() {
-  state.settings.foodDict = state.foodDict;
-  sb.from('settings').update({ data: state.settings }).eq('id', 1);
-}
+function saveFoodDict() { return persistSettings(); }
+// 사전만 갱신 (저장은 호출한 쪽에서 한 번에)
 function learnFood(name, carbs, kcal) {
   if (!name || (carbs == null && kcal == null)) return;
   const idx = state.foodDict.findIndex((f) => f.name === name);
@@ -106,7 +109,6 @@ function learnFood(name, carbs, kcal) {
     state.foodDict.unshift({ name, carbs, kcal });
     if (state.foodDict.length > 300) state.foodDict = state.foodDict.slice(0, 300);
   }
-  saveFoodDict();
 }
 function foodSuggestions(query) {
   if (!query || !query.trim()) return [];
@@ -1081,7 +1083,7 @@ function openNutSheet(day, slot) {
   renderNutItems();
 }
 
-function saveNutEntry() {
+async function saveNutEntry() {
   updateNutTotal();
   const { nutDay, nutSlot } = state.edit;
   const items = (state.edit.nutItems || [])
@@ -1105,22 +1107,20 @@ function saveNutEntry() {
     items.forEach((it) => learnFood(it.food, it.carbs, it.kcal));
   }
   if (!Object.keys(state.nutrition[nutDay]).length) delete state.nutrition[nutDay];
-  saveNutrition();
   closeSheet();
   render();
-  toast('저장했어요');
+  if (await saveNutrition()) toast('저장했어요');
 }
 
-function deleteNutEntry() {
+async function deleteNutEntry() {
   const { nutDay, nutSlot } = state.edit;
   if (state.nutrition[nutDay]) {
     delete state.nutrition[nutDay][nutSlot];
     if (!Object.keys(state.nutrition[nutDay]).length) delete state.nutrition[nutDay];
   }
-  saveNutrition();
   closeSheet();
   render();
-  toast('삭제했어요');
+  if (await saveNutrition()) toast('삭제했어요');
 }
 
 /* ---------- 렌더 ---------- */
