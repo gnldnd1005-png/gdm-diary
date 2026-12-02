@@ -256,7 +256,7 @@ button:disabled { opacity: .6; }
 /* 영양 입력 시트 - 다중 항목 */
 .nut-items-wrap { display: flex; flex-direction: column; gap: 8px; }
 .nut-items-labels { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); padding: 0 2px 0 0; }
-.nut-item-row { display: flex; align-items: flex-start; gap: 5px; }
+.nut-item-row { display: flex; flex-direction: column; align-items: stretch; gap: 5px; }
 .nut-item-food-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .nut-item-food { width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 9px 10px; font-size: 15px; color: var(--text); min-height: 40px; }
 .nut-item-food:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
